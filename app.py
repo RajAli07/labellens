@@ -1,5 +1,4 @@
 import io
-import os
 import json
 import re
 
@@ -7,7 +6,7 @@ from flask import Flask, jsonify, render_template, request
 from groq import Groq
 from PIL import Image, ImageOps, UnidentifiedImageError
 
-GROQ_API_KEY = os.environ.get("GROQ_API_KEY", "").strip()
+GROQ_API_KEY = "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"
 TEXT_MODEL = "openai/gpt-oss-120b"
 MAX_UPLOAD_BYTES = 10 * 1024 * 1024
 GOALS = {
