@@ -1,0 +1,514 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>LabelLens - Food Label & Ingredient Decoder</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link
+        href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap"
+        rel="stylesheet">
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <script>
+        tailwind.config = { theme: { extend: { fontFamily: { sans: ['"Plus Jakarta Sans"', 'system-ui', 'sans-serif'], mono: ['"JetBrains Mono"', 'ui-monospace', 'monospace'] } } } }
+    </script>
+    <style>
+        html {
+            scroll-behavior: smooth
+        }
+
+        body {
+            background: #F8FAFC;
+            color: #0F172A;
+            font-family: 'Plus Jakarta Sans', system-ui, sans-serif
+        }
+
+        .card {
+            background: #fff;
+            border: 1px solid #E2E8F0;
+            border-radius: 16px;
+            transition: box-shadow .2s, transform .2s
+        }
+
+        .card-lift:hover {
+            box-shadow: 0 8px 24px rgba(15, 23, 42, .08);
+            transform: translateY(-2px)
+        }
+
+        .btn {
+            transition: transform .12s, background-color .15s, border-color .15s, box-shadow .15s
+        }
+
+        .btn:active {
+            transform: scale(.96)
+        }
+
+        .btn:focus-visible,
+        .pill:focus-visible,
+        textarea:focus-visible {
+            outline: 2px solid #0F172A;
+            outline-offset: 2px
+        }
+
+        .pill {
+            transition: transform .12s, background-color .15s, border-color .15s, color .15s
+        }
+
+        .pill:active {
+            transform: scale(.96)
+        }
+
+        .pill[aria-pressed="true"] {
+            background: #0F172A;
+            color: #fff;
+            border-color: #0F172A
+        }
+
+        .sk {
+            background: #E2E8F0;
+            border-radius: 10px;
+            animation: pulse 1.2s ease-in-out infinite
+        }
+
+        @keyframes pulse {
+
+            0%,
+            100% {
+                opacity: .45
+            }
+
+            50% {
+                opacity: 1
+            }
+        }
+
+        @keyframes sweep {
+            0% {
+                transform: translateX(-100%)
+            }
+
+            100% {
+                transform: translateX(100%)
+            }
+        }
+
+        .sk-wrap {
+            position: relative;
+            overflow: hidden
+        }
+
+        .sk-wrap::after {
+            content: "";
+            position: absolute;
+            inset: 0;
+            background: rgba(255, 255, 255, .55);
+            animation: sweep 1.4s ease-in-out infinite
+        }
+
+        .drop-on {
+            border-color: #0F172A;
+            background: #F1F5F9
+        }
+
+        .gauge-arc {
+            transition: stroke .3s
+        }
+
+        .chip-body {
+            display: grid;
+            grid-template-rows: 0fr;
+            transition: grid-template-rows .28s ease
+        }
+
+        .chip-body.open {
+            grid-template-rows: 1fr
+        }
+
+        .chip-body>div {
+            overflow: hidden
+        }
+
+        .fade-in {
+            animation: fadein .4s ease both
+        }
+
+        @keyframes fadein {
+            from {
+                opacity: 0;
+                transform: translateY(6px)
+            }
+
+            to {
+                opacity: 1;
+                transform: none
+            }
+        }
+
+        @media (prefers-reduced-motion:reduce) {
+            * {
+                animation: none !important;
+                transition: none !important
+            }
+        }
+    </style>
+    <link rel="icon" type="image/png" href="/static/logo.png">
+</head>
+
+<body class="min-h-screen flex flex-col">
+
+    <header class="border-b border-slate-200 bg-white">
+        <div class="max-w-5xl mx-auto px-4 sm:px-6 h-16 flex items-center gap-3">
+            <img src="/static/logo.png" alt="LabelLens" class="w-9 h-9 rounded-lg object-cover border border-slate-200">
+            <div>
+                <h1 class="text-lg font-extrabold leading-none tracking-tight">LabelLens</h1>
+                <p class="text-xs text-slate-500 mt-1">Food label &amp; ingredient decoder</p>
+            </div>
+        </div>
+    </header>
+
+    <main class="flex-1 max-w-5xl w-full mx-auto px-4 sm:px-6 py-8 space-y-8">
+
+        <section class="space-y-2">
+            <h2 class="text-2xl sm:text-3xl font-extrabold tracking-tight">Know what is in the packet before you buy it.
+            </h2>
+            <p class="text-slate-600 max-w-2xl">Scan a back label or paste the ingredients. Pick your goal and get every
+                ingredient decoded in plain English.</p>
+        </section>
+
+        <section class="card p-5 sm:p-6 space-y-6" id="inputCard">
+            <div>
+                <p class="text-sm font-semibold mb-3">1. Add the label</p>
+                <div class="grid md:grid-cols-2 gap-4">
+                    <div class="space-y-3">
+                        <div id="drop"
+                            class="border-2 border-dashed border-slate-200 rounded-xl p-6 text-center cursor-pointer transition-colors hover:border-slate-400"
+                            tabindex="0" role="button" aria-label="Upload label image">
+                            <i data-lucide="image-up" class="w-7 h-7 mx-auto text-slate-500"></i>
+                            <p class="mt-2 text-sm font-semibold">Drop a label photo here</p>
+                            <p class="text-xs text-slate-500">or tap to choose a file</p>
+                        </div>
+                        <input id="file" type="file" accept="image/*" class="hidden">
+                        <input id="nativeCam" type="file" accept="image/*" capture="environment" class="hidden">
+                        <button id="camBtn"
+                            class="btn w-full flex items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm font-semibold hover:border-slate-400">
+                            <i data-lucide="camera" class="w-4 h-4"></i>Scan with camera
+                        </button>
+                        <div id="preview" class="hidden items-center gap-3 rounded-xl border border-slate-200 p-2">
+                            <img id="thumb" alt="Selected label" class="w-14 h-14 rounded-lg object-cover">
+                            <div class="min-w-0 flex-1">
+                                <p id="fname" class="text-sm font-semibold truncate"></p>
+                                <p class="text-xs text-slate-500">Ready to analyze</p>
+                            </div>
+                            <button id="clearImg" class="btn p-2 rounded-lg hover:bg-slate-100"
+                                aria-label="Remove image"><i data-lucide="x" class="w-4 h-4"></i></button>
+                        </div>
+                    </div>
+                    <div class="space-y-3">
+                        <textarea id="text" rows="6" placeholder="Or paste the ingredient list here"
+                            class="w-full rounded-xl border border-slate-200 p-3 text-sm resize-none focus:border-slate-400 focus:outline-none"></textarea>
+                        <div class="flex flex-wrap gap-2 items-center">
+                            <span class="text-xs text-slate-500 mr-1">Try a sample:</span>
+                            <button
+                                class="sample pill btn rounded-full border border-slate-200 px-3 py-1.5 text-xs font-semibold hover:border-slate-400"
+                                data-k="noodles">Instant noodles</button>
+                            <button
+                                class="sample pill btn rounded-full border border-slate-200 px-3 py-1.5 text-xs font-semibold hover:border-slate-400"
+                                data-k="bar">Protein bar</button>
+                            <button
+                                class="sample pill btn rounded-full border border-slate-200 px-3 py-1.5 text-xs font-semibold hover:border-slate-400"
+                                data-k="juice">Fruit juice</button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div>
+                <p class="text-sm font-semibold mb-3">2. Choose your goal</p>
+                <div id="goals" class="flex flex-wrap gap-2"></div>
+            </div>
+
+            <div class="flex flex-col sm:flex-row sm:items-center gap-3">
+                <button id="go"
+                    class="btn flex items-center justify-center gap-2 rounded-xl bg-slate-900 text-white px-6 py-3.5 text-sm font-bold hover:bg-slate-800 disabled:opacity-50">
+                    <i data-lucide="sparkles" class="w-4 h-4"></i>Decode this label
+                </button>
+                <p id="err" class="hidden text-sm text-rose-600 font-medium flex items-start gap-2"></p>
+            </div>
+        </section>
+
+        <section id="loading" class="hidden space-y-4">
+            <div class="card p-6 grid sm:grid-cols-[200px_1fr] gap-6 items-center">
+                <div class="sk-wrap sk mx-auto w-40 h-40 rounded-full"></div>
+                <div class="space-y-3">
+                    <div class="sk-wrap sk h-5 w-2/3"></div>
+                    <div class="sk-wrap sk h-4 w-full"></div>
+                    <div class="sk-wrap sk h-4 w-5/6"></div>
+                </div>
+            </div>
+            <div class="card p-6 space-y-3">
+                <div class="sk-wrap sk h-5 w-1/3"></div>
+                <div class="flex flex-wrap gap-2">
+                    <div class="sk-wrap sk h-9 w-28"></div>
+                    <div class="sk-wrap sk h-9 w-36"></div>
+                    <div class="sk-wrap sk h-9 w-24"></div>
+                    <div class="sk-wrap sk h-9 w-32"></div>
+                    <div class="sk-wrap sk h-9 w-28"></div>
+                </div>
+            </div>
+        </section>
+
+        <section id="results" class="hidden space-y-5"></section>
+
+    </main>
+
+    <footer class="border-t border-slate-200 bg-white">
+        <div class="max-w-5xl mx-auto px-4 sm:px-6 py-4 flex items-center justify-between gap-4">
+            <p class="text-xs text-slate-500">LabelLens gives general information, not medical advice. Check with a
+                doctor or dietitian for medical conditions.</p>
+            <span
+                class="font-mono text-[10px] opacity-40 hover:opacity-80 transition-opacity select-none shrink-0">raaz©</span>
+        </div>
+    </footer>
+
+    <div id="camModal" class="hidden fixed inset-0 z-50 bg-slate-900/70 items-center justify-center p-4">
+        <div class="card w-full max-w-lg p-4 space-y-3">
+            <div class="flex items-center justify-between">
+                <p class="font-bold text-sm">Point at the back label</p>
+                <button id="camClose" class="btn p-2 rounded-lg hover:bg-slate-100" aria-label="Close camera"><i
+                        data-lucide="x" class="w-4 h-4"></i></button>
+            </div>
+            <div class="relative rounded-xl overflow-hidden bg-slate-100 aspect-[4/3]">
+                <video id="video" playsinline autoplay muted class="w-full h-full object-cover"></video>
+            </div>
+            <button id="snap"
+                class="btn w-full flex items-center justify-center gap-2 rounded-xl bg-slate-900 text-white px-4 py-3 text-sm font-bold hover:bg-slate-800"><i
+                    data-lucide="aperture" class="w-4 h-4"></i>Capture photo</button>
+            <canvas id="canvas" class="hidden"></canvas>
+        </div>
+    </div>
+
+    <div id="toast"
+        class="fixed bottom-6 left-1/2 -translate-x-1/2 bg-slate-900 text-white text-sm font-semibold px-4 py-2.5 rounded-xl opacity-0 pointer-events-none transition-opacity duration-200 z-50">
+    </div>
+
+    <script>
+        const GOALS = ['General Wellness', 'Diabetes / Low Sugar', 'Weight Loss', 'Gym & High Protein', 'Heart Health / Low Sodium'];
+        const SAMPLES = {
+            noodles: 'Wheat flour (maida), palm oil, salt, sugar, thickener (E412), acidity regulator (E501), flavour enhancers (E621, E627, E631), onion powder, garlic powder, hydrolysed vegetable protein, spice extracts, colour (E150d), mixed fruit powder',
+            bar: 'Whey protein isolate, soy protein crisps, date paste, almonds, maltitol syrup, cocoa butter, glycerin, inulin, sunflower lecithin, natural vanilla flavour, sucralose, sea salt',
+            juice: 'Water, sugar, reconstituted apple juice (10%), acidity regulator (330), preservative (E211), added flavour (natural and nature-identical flavouring substances), antioxidant (E300), colour (E102)'
+        };
+        const RISK = { Safe: { c: '#10B981', bg: '#ECFDF5', t: '#047857', i: 'check-circle-2' }, Moderate: { c: '#F59E0B', bg: '#FFFBEB', t: '#B45309', i: 'alert-circle' }, Avoid: { c: '#EF4444', bg: '#FEF2F2', t: '#B91C1C', i: 'x-circle' } };
+        const $ = id => document.getElementById(id);
+        let goal = GOALS[0], file = null, stream = null, data = null, filter = 'All', thumbUrl = null;
+
+        function icons() { lucide.createIcons() }
+        function toast(m) { const t = $('toast'); t.textContent = m; t.style.opacity = 1; clearTimeout(t._h); t._h = setTimeout(() => t.style.opacity = 0, 2000) }
+        function esc(s) { return String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])) }
+        function showErr(m) { const e = $('err'); if (!m) { e.classList.add('hidden'); return } e.classList.remove('hidden'); e.innerHTML = '<i data-lucide="triangle-alert" class="w-4 h-4 mt-0.5 shrink-0"></i><span>' + esc(m) + '</span>'; icons() }
+
+        function renderGoals() {
+            $('goals').innerHTML = GOALS.map(g => `<button class="pill btn rounded-full border border-slate-200 bg-white px-4 py-2 text-sm font-semibold hover:border-slate-400" aria-pressed="${g === goal}" data-g="${esc(g)}">${esc(g)}</button>`).join('');
+            $('goals').querySelectorAll('button').forEach(b => b.onclick = () => { goal = b.dataset.g; renderGoals() });
+        }
+
+        function setFile(f) {
+            if (!f) return;
+            if (!f.type.startsWith('image/')) { showErr('Choose an image file (JPG, PNG or WebP).'); return }
+            file = f; showErr('');
+            if (thumbUrl) URL.revokeObjectURL(thumbUrl);
+            thumbUrl = URL.createObjectURL(f);
+            $('thumb').src = thumbUrl; $('fname').textContent = f.name || 'Camera photo';
+            $('preview').classList.remove('hidden'); $('preview').classList.add('flex');
+        }
+        function clearFile() { file = null; $('file').value = ''; $('nativeCam').value = ''; $('preview').classList.add('hidden'); $('preview').classList.remove('flex') }
+
+        const drop = $('drop');
+        drop.onclick = () => $('file').click();
+        drop.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); $('file').click() } };
+        ['dragenter', 'dragover'].forEach(ev => drop.addEventListener(ev, e => { e.preventDefault(); drop.classList.add('drop-on') }));
+        ['dragleave', 'drop'].forEach(ev => drop.addEventListener(ev, e => { e.preventDefault(); drop.classList.remove('drop-on') }));
+        drop.addEventListener('drop', e => setFile(e.dataTransfer.files[0]));
+        $('file').onchange = e => setFile(e.target.files[0]);
+        $('nativeCam').onchange = e => setFile(e.target.files[0]);
+        $('clearImg').onclick = clearFile;
+        document.querySelectorAll('.sample').forEach(b => b.onclick = () => { $('text').value = SAMPLES[b.dataset.k]; clearFile(); showErr('') });
+
+        async function openCam() {
+            if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { $('nativeCam').click(); return }
+            try {
+                stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1440 } }, audio: false });
+                $('video').srcObject = stream;
+                $('camModal').classList.remove('hidden'); $('camModal').classList.add('flex');
+            } catch (e) { $('nativeCam').click() }
+        }
+        function closeCam() {
+            if (stream) { stream.getTracks().forEach(t => t.stop()); stream = null }
+            $('video').srcObject = null;
+            $('camModal').classList.add('hidden'); $('camModal').classList.remove('flex');
+        }
+        $('camBtn').onclick = openCam;
+        $('camClose').onclick = closeCam;
+        $('camModal').onclick = e => { if (e.target === $('camModal')) closeCam() };
+        document.addEventListener('keydown', e => { if (e.key === 'Escape' && stream) closeCam() });
+        $('snap').onclick = () => {
+            const v = $('video'), c = $('canvas');
+            if (!v.videoWidth) { toast('Camera is still starting'); return }
+            c.width = v.videoWidth; c.height = v.videoHeight;
+            c.getContext('2d').drawImage(v, 0, 0);
+            c.toBlob(b => { if (b) { setFile(new File([b], 'label-' + Date.now() + '.jpg', { type: 'image/jpeg' })); closeCam() } }, 'image/jpeg', .92);
+        };
+
+        $('go').onclick = async () => {
+            const text = $('text').value.trim();
+            if (!file && !text) { showErr('Add a label photo or paste an ingredient list first.'); return }
+            showErr('');
+            const fd = new FormData();
+            if (file) fd.append('image', file);
+            if (text) fd.append('ingredients_text', text);
+            fd.append('health_goal', goal);
+            $('go').disabled = true;
+            $('results').classList.add('hidden');
+            $('loading').classList.remove('hidden');
+            $('loading').scrollIntoView({ behavior: 'smooth', block: 'start' });
+            try {
+                const r = await fetch('/api/analyze', { method: 'POST', body: fd });
+                let j; try { j = await r.json() } catch (_) { throw new Error('The server returned an unreadable response.') }
+                if (!r.ok) throw new Error(j.error || 'Analysis failed. Try again.');
+                data = j; filter = 'All';
+                $('loading').classList.add('hidden');
+                renderResults();
+            } catch (e) {
+                $('loading').classList.add('hidden');
+                showErr(e.message === 'Failed to fetch' ? 'Cannot reach the server. Check that app.py is running.' : e.message);
+            } finally { $('go').disabled = false }
+        };
+
+        function level(s) { return s >= 70 ? { k: 'Recommended', c: '#10B981', bg: '#ECFDF5', t: '#047857', i: 'badge-check' } : s >= 40 ? { k: 'Consume in Moderation', c: '#F59E0B', bg: '#FFFBEB', t: '#B45309', i: 'scale' } : { k: 'Avoid for Your Goal', c: '#EF4444', bg: '#FEF2F2', t: '#B91C1C', i: 'ban' } }
+
+        function renderResults() {
+            const d = data, lv = level(d.health_score);
+            const R = 70, C = 2 * Math.PI * R;
+            $('results').innerHTML = `
+<div class="card p-5 sm:p-6 grid sm:grid-cols-[200px_1fr] gap-6 items-center fade-in">
+<div class="relative w-44 h-44 mx-auto">
+<svg viewBox="0 0 180 180" class="w-full h-full -rotate-90" role="img" aria-label="Health score ${d.health_score} out of 100">
+<circle cx="90" cy="90" r="${R}" fill="none" stroke="#E2E8F0" stroke-width="14"></circle>
+<circle id="arc" class="gauge-arc" cx="90" cy="90" r="${R}" fill="none" stroke="${lv.c}" stroke-width="14" stroke-linecap="round" stroke-dasharray="${C}" stroke-dashoffset="${C}"></circle>
+</svg>
+<div class="absolute inset-0 flex flex-col items-center justify-center">
+<span id="num" class="text-4xl font-extrabold tabular-nums">0</span>
+<span class="text-xs text-slate-500 font-medium">out of 100</span>
+</div>
+</div>
+<div class="space-y-3 min-w-0">
+<div class="flex flex-wrap items-center gap-2">
+<span class="rounded-full bg-slate-100 px-3 py-1 text-xs font-semibold">${esc(d.product_category)}</span>
+<span class="rounded-full border border-slate-200 px-3 py-1 text-xs font-semibold">Goal: ${esc(d.health_goal || goal)}</span>
+</div>
+<h3 class="text-xl sm:text-2xl font-extrabold tracking-tight">${esc(d.verdict_title)}</h3>
+<p class="text-slate-600 leading-relaxed">${esc(d.verdict_reason)}</p>
+</div>
+</div>
+
+<div class="rounded-2xl border p-4 sm:p-5 flex items-center gap-3 fade-in" style="background:${lv.bg};border-color:${lv.c}">
+<i data-lucide="${lv.i}" class="w-6 h-6 shrink-0" style="color:${lv.t}"></i>
+<p class="font-bold" style="color:${lv.t}">${lv.k}</p>
+</div>
+
+<div class="card p-5 sm:p-6 space-y-4">
+<div class="flex flex-wrap items-center justify-between gap-3">
+<h3 class="font-extrabold text-lg">Ingredients decoded <span class="text-slate-400 font-semibold text-sm">(${d.ingredients.length})</span></h3>
+<div id="filters" class="flex flex-wrap gap-2"></div>
+</div>
+<div id="chips" class="flex flex-wrap gap-2 items-start"></div>
+<div id="detail"></div>
+</div>
+
+<div class="grid md:grid-cols-2 gap-5">
+<div class="card card-lift p-5 sm:p-6 space-y-3">
+<h3 class="font-extrabold text-lg flex items-center gap-2"><i data-lucide="flag" class="w-5 h-5 text-rose-500"></i>Red flags</h3>
+${d.red_flags.length ? '<ul class="space-y-2">' + d.red_flags.map(f => `<li class="flex gap-2 text-sm text-slate-700"><i data-lucide="alert-triangle" class="w-4 h-4 mt-0.5 shrink-0 text-rose-500"></i><span>${esc(f)}</span></li>`).join('') + '</ul>' : '<p class="text-sm text-slate-500">No hidden sugars, risky additives or high-sodium warnings found.</p>'}
+</div>
+<div class="card card-lift p-5 sm:p-6 space-y-3">
+<h3 class="font-extrabold text-lg flex items-center gap-2"><i data-lucide="leaf" class="w-5 h-5 text-emerald-500"></i>Healthier swaps</h3>
+${d.healthier_alternatives.length ? '<ul class="space-y-2">' + d.healthier_alternatives.map(f => `<li class="flex gap-2 text-sm text-slate-700"><i data-lucide="arrow-right-left" class="w-4 h-4 mt-0.5 shrink-0 text-emerald-500"></i><span>${esc(f)}</span></li>`).join('') + '</ul>' : '<p class="text-sm text-slate-500">No swaps suggested for this product.</p>'}
+</div>
+</div>
+
+<div class="card p-5 flex flex-col sm:flex-row gap-3 sm:items-center sm:justify-between">
+<p class="text-sm font-semibold">Share this report</p>
+<div class="flex gap-2">
+<button id="copy" class="btn flex-1 sm:flex-none flex items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-semibold hover:border-slate-400"><i data-lucide="copy" class="w-4 h-4"></i>Copy summary</button>
+<button id="wa" class="btn flex-1 sm:flex-none flex items-center justify-center gap-2 rounded-xl bg-slate-900 text-white px-4 py-2.5 text-sm font-semibold hover:bg-slate-800"><i data-lucide="send" class="w-4 h-4"></i>WhatsApp</button>
+</div>
+</div>`;
+            $('results').classList.remove('hidden');
+            renderFilters(); renderChips(); icons();
+            $('copy').onclick = async () => {
+                const t = report();
+                try { await navigator.clipboard.writeText(t); toast('Summary copied') }
+                catch (_) { const a = document.createElement('textarea'); a.value = t; document.body.appendChild(a); a.select(); try { document.execCommand('copy'); toast('Summary copied') } catch (e) { toast('Copy failed') } a.remove() }
+            };
+            $('wa').onclick = () => window.open('https://wa.me/?text=' + encodeURIComponent(report()), '_blank', 'noopener');
+            $('results').scrollIntoView({ behavior: 'smooth', block: 'start' });
+            requestAnimationFrame(() => animate(d.health_score, R, C));
+        }
+
+        function animate(score, R, C) {
+            const arc = $('arc'), num = $('num');
+            if (!arc) return;
+            const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+            const dur = reduce ? 0 : 1300, t0 = performance.now();
+            const ease = t => 1 - Math.pow(1 - t, 3);
+            function step(now) {
+                const p = dur ? Math.min(1, (now - t0) / dur) : 1, v = score * ease(p);
+                arc.style.strokeDashoffset = C * (1 - v / 100);
+                num.textContent = Math.round(v);
+                if (p < 1) requestAnimationFrame(step);
+            }
+            requestAnimationFrame(step);
+        }
+
+        function renderFilters() {
+            const counts = { All: data.ingredients.length };
+            ['Avoid', 'Moderate', 'Safe'].forEach(k => counts[k] = data.ingredients.filter(i => i.risk_level === k).length);
+            $('filters').innerHTML = ['All', 'Avoid', 'Moderate', 'Safe'].map(k => `<button class="pill btn rounded-full border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold hover:border-slate-400" aria-pressed="${filter === k}" data-f="${k}">${k} ${counts[k]}</button>`).join('');
+            $('filters').querySelectorAll('button').forEach(b => b.onclick = () => { filter = b.dataset.f; renderFilters(); renderChips() });
+        }
+
+        function renderChips() {
+            const list = data.ingredients.filter(i => filter === 'All' || i.risk_level === filter);
+            if (!list.length) { $('chips').innerHTML = '<p class="text-sm text-slate-500">No ingredients in this group.</p>'; $('detail').innerHTML = ''; return }
+            $('chips').innerHTML = list.map((i, n) => { const r = RISK[i.risk_level]; return `<button class="chip pill btn flex items-center gap-2 rounded-full border px-3 py-1.5 text-sm font-semibold" style="background:${r.bg};border-color:${r.c};color:${r.t}" aria-expanded="false" data-n="${n}"><span class="w-2 h-2 rounded-full" style="background:${r.c}"></span>${esc(i.name)}</button>` }).join('');
+            $('detail').innerHTML = list.map((i, n) => { const r = RISK[i.risk_level]; return `<div class="chip-body" id="cb${n}"><div><div class="mt-3 rounded-xl border p-4 space-y-2" style="background:${r.bg};border-color:${r.c}"><div class="flex items-center justify-between gap-3"><p class="font-bold" style="color:${r.t}">${esc(i.name)}</p><span class="text-xs font-bold rounded-full px-2.5 py-1 bg-white" style="color:${r.t}">${i.risk_level}</span></div><p class="text-sm text-slate-700">${esc(i.decoded_purpose)}</p>${i.short_note ? `<p class="text-sm text-slate-600">${esc(i.short_note)}</p>` : ''}</div></div></div>` }).join('');
+            let open = null;
+            $('chips').querySelectorAll('.chip').forEach(b => b.onclick = () => {
+                const n = b.dataset.n, same = open === n;
+                if (open !== null) { $('cb' + open).classList.remove('open'); $('chips').querySelector(`[data-n="${open}"]`).setAttribute('aria-expanded', 'false') }
+                if (same) { open = null; return }
+                open = n; $('cb' + n).classList.add('open'); b.setAttribute('aria-expanded', 'true');
+                $('cb' + n).scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+            });
+        }
+
+        function report() {
+            const d = data, lv = level(d.health_score);
+            const bad = d.ingredients.filter(i => i.risk_level === 'Avoid').map(i => i.name);
+            const mod = d.ingredients.filter(i => i.risk_level === 'Moderate').map(i => i.name);
+            let t = `LabelLens report\n${d.product_category} | Goal: ${d.health_goal || goal}\n\nHealth score: ${d.health_score}/100 (${lv.k})\n${d.verdict_title}\n${d.verdict_reason}\n`;
+            if (bad.length) t += `\nAvoid: ${bad.join(', ')}`;
+            if (mod.length) t += `\nModerate: ${mod.join(', ')}`;
+            if (d.red_flags.length) t += `\n\nRed flags:\n` + d.red_flags.map(x => '- ' + x).join('\n');
+            if (d.healthier_alternatives.length) t += `\n\nHealthier swaps:\n` + d.healthier_alternatives.map(x => '- ' + x).join('\n');
+            return t + '\n\nDecoded with LabelLens';
+        }
+
+        renderGoals(); icons();
+    </script>
+</body>
+
+</html>
