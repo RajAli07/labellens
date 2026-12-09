@@ -1,12 +1,18 @@
 import io
 import json
+import os
 import re
 
+from dotenv import load_dotenv
 from flask import Flask, jsonify, render_template, request
 from groq import Groq
 from PIL import Image, ImageOps, UnidentifiedImageError
 
-GROQ_API_KEY = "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"
+from vision_ocr import extract_label_text
+
+load_dotenv()
+
+GROQ_API_KEY = os.environ.get("GROQ_API_KEY") or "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"
 TEXT_MODEL = "openai/gpt-oss-120b"
 MAX_UPLOAD_BYTES = 10 * 1024 * 1024
 GOALS = {
@@ -136,10 +142,23 @@ def analyze():
         try:
             raw = upload.read()
             image = Image.open(io.BytesIO(raw))
-            ImageOps.exif_transpose(image).convert("RGB")
+            normalized = ImageOps.exif_transpose(image).convert("RGB")
+            buf = io.BytesIO()
+            normalized.save(buf, format="JPEG", quality=90)
+            extracted_text = extract_label_text(buf.getvalue(), "image/jpeg")
         except (UnidentifiedImageError, OSError):
             return jsonify(error="That file is not a readable image. Use a JPG, PNG or WebP photo."), 400
-        return jsonify(error="No vision model is available on this Groq account. Paste the ingredients text instead."), 400
+        except Exception as exc:
+            print("VISION OCR ERROR:", type(exc).__name__, exc)
+            return jsonify(error=f"Image text extraction failed: {exc}"), 502
+
+        if not extracted_text:
+            return jsonify(error="No ingredient text could be read from the image. Paste the ingredients text instead."), 400
+
+        text = f"{text}\n\n{extracted_text}".strip() if text else extracted_text
+
+    if len(text) > 8000:
+        return jsonify(error="Ingredient text is too long. Keep it under 8,000 characters."), 400
 
     contents = prompt + "\n\nIngredient list:\n" + text
 

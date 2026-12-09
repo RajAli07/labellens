@@ -1,6 +1,9 @@
 import os
+from dotenv import load_dotenv
 from google import genai
 from google.genai import types
+
+load_dotenv()
 
 VISION_MODEL = "gemini-2.5-flash"
 
@@ -15,11 +18,15 @@ def extract_label_text(image_bytes: bytes, mime_type: str = "image/jpeg") -> str
     if not api_key:
         raise ValueError("GEMINI_API_KEY is not set.")
 
+    clean_mime = (mime_type or "image/jpeg").strip().lower()
+    if clean_mime == "image/jpg":
+        clean_mime = "image/jpeg"
+
     client = genai.Client(api_key=api_key)
     response = client.models.generate_content(
         model=VISION_MODEL,
         contents=[
-            types.Part.from_bytes(data=image_bytes, mime_type=mime_type or "image/jpeg"),
+            types.Part.from_bytes(data=image_bytes, mime_type=clean_mime),
             OCR_PROMPT,
         ],
     )
