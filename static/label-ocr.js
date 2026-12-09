@@ -38,18 +38,21 @@
       });
 
       const cleanedText = (result.data.text || "")
-        .replace(/\\r/g, "")
-        .replace(/\\n{2,}/g, "\\n")
+        .replace(/\r/g, "")
+        .replace(/\n{2,}/g, "\n")
         .trim();
 
       if (cleanedText) {
         textInput.value = cleanedText;
         textInput.dispatchEvent(new Event("input", { bubbles: true }));
-        statusEl.textContent = "Text extracted. Please review/edit ingredients before clicking Analyze.";
+        fileInput.value = "";
+        statusEl.textContent = "Text extracted. Review ingredients and click Analyze.";
       } else {
+        fileInput.value = "";
         statusEl.textContent = "No readable text found. Try a closer, well-lit photo or type manually.";
       }
     } catch (err) {
+      fileInput.value = "";
       statusEl.textContent = "OCR failed on this image. Please type ingredients manually.";
     }
   });
